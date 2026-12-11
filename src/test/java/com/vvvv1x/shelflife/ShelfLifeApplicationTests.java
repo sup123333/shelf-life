@@ -1,0 +1,13 @@
+package com.vvvv1x.shelflife;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.test.context.SpringBootTest;
+
+@SpringBootTest
+class ShelfLifeApplicationTests {
+
+    @Test
+    void contextLoads() {
+    }
+
+}
