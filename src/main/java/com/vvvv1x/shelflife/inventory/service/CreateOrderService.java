@@ -3,8 +3,10 @@ package com.vvvv1x.shelflife.inventory.service;
 import com.vvvv1x.shelflife.inventory.dto.CreateOrderRequest;
 import com.vvvv1x.shelflife.inventory.dto.OrderItemRequest;
 import com.vvvv1x.shelflife.inventory.entity.RecipeItem;
+import com.vvvv1x.shelflife.inventory.repository.StockBatchRepository;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -20,7 +22,7 @@ import org.springframework.stereotype.Service;
 @FieldDefaults(makeFinal = true, level = AccessLevel.PRIVATE)
 public class CreateOrderService {
     RecipeItemRepository recipeItemRepository;
-
+    StockBatchRepository stockBatchRepository;
     @Transactional(readOnly = true)
     public Map<Long, Long> calculateRequiredIngredients(CreateOrderRequest request) {
         if (request == null || request.items() == null || request.items().isEmpty()) {
@@ -55,5 +57,27 @@ public class CreateOrderService {
         }
 
         return requiredIngredients;
+    }
+
+    @Transactional(readOnly = true)
+    public void checkAvailability(CreateOrderRequest request) {
+        Map<Long, Long> requiredIngredients = calculateRequiredIngredients(request);
+        Instant now = Instant.now();
+
+        for (Map.Entry<Long, Long> entry : requiredIngredients.entrySet()) {
+            Long ingredientId = entry.getKey();
+            long requiredQuantity = entry.getValue();
+            List<StockBatch> batches = stockBatchRepository.findUsableBatches(ingredientId, now);
+            long availableQuantity = 0;
+
+            for (StockBatch batch : batches) {
+                availableQuantity += batch.getRemainingQuantity();
+            }
+
+            if (availableQuantity < requiredQuantity) {
+                throw new IllegalArgumentException("Недостаточно ингредиента с ID " + ingredientId
+                        + ". Нужно " + requiredQuantity + ", доступно " + availableQuantity);
+            }
+        }
     }
 }
