@@ -3,6 +3,7 @@ package com.vvvv1x.shelflife.inventory.service;
 import com.vvvv1x.shelflife.inventory.dto.CreateOrderRequest;
 import com.vvvv1x.shelflife.inventory.dto.OrderItemRequest;
 import com.vvvv1x.shelflife.inventory.entity.RecipeItem;
+import com.vvvv1x.shelflife.inventory.entity.StockBatch;
 import com.vvvv1x.shelflife.inventory.repository.StockBatchRepository;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -10,6 +11,7 @@ import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 
 import com.vvvv1x.shelflife.inventory.repository.RecipeItemRepository;
 import lombok.AccessLevel;
@@ -23,6 +25,7 @@ import org.springframework.stereotype.Service;
 public class CreateOrderService {
     RecipeItemRepository recipeItemRepository;
     StockBatchRepository stockBatchRepository;
+
     @Transactional(readOnly = true)
     public Map<Long, Long> calculateRequiredIngredients(CreateOrderRequest request) {
         if (request == null || request.items() == null || request.items().isEmpty()) {
@@ -50,7 +53,11 @@ public class CreateOrderService {
 
             for (RecipeItem recipeItem : recipe) {
                 Long ingredientId = recipeItem.getIngredient().getId();
-                long requiredQuantity = (long) recipeItem.getQuantityPerPortion() * item.portions();
+                int quantityPerPortion = recipeItem.getQuantityPerPortion();
+                if (quantityPerPortion <= 0) {
+                    throw new IllegalStateException("Некорректное количество в техкарте блюда с ID " + item.dishId());
+                }
+                long requiredQuantity = (long) quantityPerPortion * item.portions();
 
                 requiredIngredients.merge(ingredientId, requiredQuantity, Math::addExact);
             }
@@ -77,6 +84,33 @@ public class CreateOrderService {
             if (availableQuantity < requiredQuantity) {
                 throw new IllegalArgumentException("Недостаточно ингредиента с ID " + ingredientId
                         + ". Нужно " + requiredQuantity + ", доступно " + availableQuantity);
+            }
+        }
+    }
+
+    @Transactional
+    public void deductIngredients(CreateOrderRequest request) {
+        Map<Long, Long> requiredIngredients = new TreeMap<>(calculateRequiredIngredients(request));
+        Instant now = Instant.now();
+
+        for (Map.Entry<Long, Long> entry : requiredIngredients.entrySet()) {
+            Long ingredientId = entry.getKey();
+            long remainingToDeduct = entry.getValue();
+            List<StockBatch> batches = stockBatchRepository.findUsableBatchesForUpdate(ingredientId, now);
+
+            for (StockBatch batch : batches) {
+                int quantityFromBatch = (int) Math.min(remainingToDeduct, batch.getRemainingQuantity());
+                batch.setRemainingQuantity(batch.getRemainingQuantity() - quantityFromBatch);
+                remainingToDeduct -= quantityFromBatch;
+
+                if (remainingToDeduct == 0) {
+                    break;
+                }
+            }
+
+            if (remainingToDeduct > 0) {
+                throw new IllegalArgumentException("Недостаточно ингредиента с ID " + ingredientId
+                        + ". Не хватает " + remainingToDeduct);
             }
         }
     }
