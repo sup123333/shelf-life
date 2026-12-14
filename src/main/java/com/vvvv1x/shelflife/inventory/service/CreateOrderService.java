@@ -5,7 +5,7 @@ import com.vvvv1x.shelflife.inventory.dto.OrderItemRequest;
 import com.vvvv1x.shelflife.inventory.entity.*;
 import com.vvvv1x.shelflife.inventory.repository.*;
 import org.springframework.transaction.annotation.Transactional;
-
+import com.vvvv1x.shelflife.inventory.exception.OrderUnavailableException;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
@@ -49,7 +49,7 @@ public class CreateOrderService {
             List<RecipeItem> recipe = recipeItemRepository.findAllByDish_Id(item.dishId());
 
             if (recipe.isEmpty()) {
-                throw new IllegalArgumentException("Техкарта блюда с ID " + item.dishId() + " не найдена");
+                throw new OrderUnavailableException("Техкарта блюда с ID " + item.dishId() + " не найдена");
             }
 
             for (RecipeItem recipeItem : recipe) {
@@ -83,7 +83,7 @@ public class CreateOrderService {
             }
 
             if (availableQuantity < requiredQuantity) {
-                throw new IllegalArgumentException("Недостаточно ингредиента с ID " + ingredientId
+                throw new OrderUnavailableException("Недостаточно ингредиента с ID " + ingredientId
                         + ". Нужно " + requiredQuantity + ", доступно " + availableQuantity);
             }
         }
@@ -110,7 +110,7 @@ public class CreateOrderService {
             }
 
             if (remainingToDeduct > 0) {
-                throw new IllegalArgumentException("Недостаточно ингредиента с ID " + ingredientId
+                throw new OrderUnavailableException("Недостаточно ингредиента с ID " + ingredientId
                         + ". Не хватает " + remainingToDeduct);
             }
         }
