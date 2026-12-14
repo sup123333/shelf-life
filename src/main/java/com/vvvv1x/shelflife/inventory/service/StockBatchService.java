@@ -8,6 +8,14 @@ import com.vvvv1x.shelflife.inventory.repository.StockBatchRepository;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
+import com.vvvv1x.shelflife.inventory.dto.IngredientStockResponse;
+import com.vvvv1x.shelflife.inventory.entity.Ingredient;
+import com.vvvv1x.shelflife.inventory.repository.IngredientRepository;
+import org.springframework.data.domain.Sort;
+
+import java.util.HashMap;
+import java.util.Map;
+
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -21,7 +29,7 @@ import java.util.List;
 @FieldDefaults(makeFinal = true, level = AccessLevel.PRIVATE)
 public class StockBatchService {
     StockBatchRepository stockBatchRepository;
-
+    IngredientRepository ingredientRepository;
     public List<StockBatchResponse> batchReader() {
         List<StockBatch> batches = stockBatchRepository.findAll();
         List<StockBatchResponse> responses = new ArrayList<>();
@@ -58,5 +66,47 @@ public class StockBatchService {
                 batch.getIngredient().getUnit(),
                 batch.getExpiresAt()
         );
+    }
+
+    @Transactional(readOnly = true)
+    public List<IngredientStockResponse> getIngredientStock() {
+        Instant now = Instant.now();
+        Map<Long, Long> availableByIngredient = new HashMap<>();
+        Map<Long, Long> expiredByIngredient = new HashMap<>();
+
+        for (StockBatch batch : stockBatchRepository.findAll()) {
+            int remainingQuantity = batch.getRemainingQuantity();
+
+            if (remainingQuantity <= 0) {
+                continue;
+            }
+
+            Long ingredientId = batch.getIngredient().getId();
+            Map<Long, Long> quantities = batch.getExpiresAt().isAfter(now)
+                    ? availableByIngredient
+                    : expiredByIngredient;
+
+            quantities.merge(ingredientId, (long) remainingQuantity, Long::sum);
+        }
+
+        List<IngredientStockResponse> responses = new ArrayList<>();
+
+        for (Ingredient ingredient : ingredientRepository.findAll(Sort.by("id"))) {
+            Long ingredientId = ingredient.getId();
+            long availableQuantity = availableByIngredient.getOrDefault(ingredientId, 0L);
+            long expiredQuantity = expiredByIngredient.getOrDefault(ingredientId, 0L);
+            long totalQuantity = availableQuantity + expiredQuantity;
+
+            responses.add(new IngredientStockResponse(
+                    ingredientId,
+                    ingredient.getName(),
+                    ingredient.getUnit(),
+                    totalQuantity,
+                    availableQuantity,
+                    expiredQuantity
+            ));
+        }
+
+        return responses;
     }
 }

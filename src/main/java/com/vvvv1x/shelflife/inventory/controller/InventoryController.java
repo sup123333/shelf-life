@@ -1,13 +1,9 @@
 package com.vvvv1x.shelflife.inventory.controller;
 
-import com.vvvv1x.shelflife.inventory.dto.CreateDeliveryRequest;
-import com.vvvv1x.shelflife.inventory.dto.StockBatchExpiryResponse;
-import com.vvvv1x.shelflife.inventory.dto.StockBatchResponse;
-import com.vvvv1x.shelflife.inventory.dto.StopListItemResponse;
+import com.vvvv1x.shelflife.inventory.dto.*;
 import com.vvvv1x.shelflife.inventory.service.InventoryService;
 import com.vvvv1x.shelflife.inventory.service.StockBatchService;
 import com.vvvv1x.shelflife.inventory.service.StopListService;
-import com.vvvv1x.shelflife.inventory.dto.PurchaseSuggestionResponse;
 import com.vvvv1x.shelflife.inventory.service.PurchaseSuggestionService;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -50,5 +46,10 @@ public class InventoryController {
     @GetMapping("/inventory/purchase-suggestions")
     public List<PurchaseSuggestionResponse> getPurchaseSuggestions() {
         return purchaseSuggestionService.getSuggestions();
+    }
+
+    @GetMapping("/inventory/stock")
+    public List<IngredientStockResponse> getIngredientStock() {
+        return stockBatchService.getIngredientStock();
     }
 }
