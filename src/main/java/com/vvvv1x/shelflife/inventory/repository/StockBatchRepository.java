@@ -29,4 +29,12 @@ public interface StockBatchRepository extends JpaRepository<StockBatch, Long> {
     @Query(USABLE_BATCHES_QUERY)
     List<StockBatch> findUsableBatchesForUpdate(@Param("ingredientId") Long ingredientId,
                                                 @Param("now") Instant now);
+
+    @Query("""
+        SELECT b FROM StockBatch b
+        WHERE b.remainingQuantity > 0
+          AND b.expiresAt <= :cutoff
+        ORDER BY b.expiresAt, b.id
+        """)
+    List<StockBatch> findBatchesExpiringBy(@Param("cutoff") Instant cutoff);
 }
