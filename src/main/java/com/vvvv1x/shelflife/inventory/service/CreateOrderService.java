@@ -2,9 +2,8 @@ package com.vvvv1x.shelflife.inventory.service;
 
 import com.vvvv1x.shelflife.inventory.dto.CreateOrderRequest;
 import com.vvvv1x.shelflife.inventory.dto.OrderItemRequest;
-import com.vvvv1x.shelflife.inventory.entity.RecipeItem;
-import com.vvvv1x.shelflife.inventory.entity.StockBatch;
-import com.vvvv1x.shelflife.inventory.repository.StockBatchRepository;
+import com.vvvv1x.shelflife.inventory.entity.*;
+import com.vvvv1x.shelflife.inventory.repository.*;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
@@ -13,7 +12,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
-import com.vvvv1x.shelflife.inventory.repository.RecipeItemRepository;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
@@ -25,6 +23,9 @@ import org.springframework.stereotype.Service;
 public class CreateOrderService {
     RecipeItemRepository recipeItemRepository;
     StockBatchRepository stockBatchRepository;
+    RestaurantOrderRepository restaurantOrderRepository;
+    OrderItemRepository orderItemRepository;
+    DishRepository dishRepository;
 
     @Transactional(readOnly = true)
     public Map<Long, Long> calculateRequiredIngredients(CreateOrderRequest request) {
@@ -113,5 +114,19 @@ public class CreateOrderService {
                         + ". Не хватает " + remainingToDeduct);
             }
         }
+    }
+    @Transactional
+    public Long createOrder(CreateOrderRequest request) {
+        deductIngredients(request);
+
+        RestaurantOrder savedOrder = restaurantOrderRepository.save(new RestaurantOrder(Instant.now()));
+
+        for (OrderItemRequest item : request.items()) {
+            Dish dish = dishRepository.getReferenceById(item.dishId());
+            OrderItem orderItem = new OrderItem(savedOrder, dish, item.portions());
+            orderItemRepository.save(orderItem);
+        }
+
+        return savedOrder.getId();
     }
 }
