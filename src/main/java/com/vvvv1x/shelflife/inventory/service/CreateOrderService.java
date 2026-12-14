@@ -7,10 +7,7 @@ import com.vvvv1x.shelflife.inventory.repository.*;
 import org.springframework.transaction.annotation.Transactional;
 import com.vvvv1x.shelflife.inventory.exception.OrderUnavailableException;
 import java.time.Instant;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.TreeMap;
+import java.util.*;
 
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -26,6 +23,7 @@ public class CreateOrderService {
     RestaurantOrderRepository restaurantOrderRepository;
     OrderItemRepository orderItemRepository;
     DishRepository dishRepository;
+    StockDeductionRepository stockDeductionRepository;
 
     @Transactional(readOnly = true)
     public Map<Long, Long> calculateRequiredIngredients(CreateOrderRequest request) {
@@ -89,9 +87,9 @@ public class CreateOrderService {
         }
     }
 
-    @Transactional
-    public void deductIngredients(CreateOrderRequest request) {
+    private Map<StockBatch, Integer> deductIngredients(CreateOrderRequest request) {
         Map<Long, Long> requiredIngredients = new TreeMap<>(calculateRequiredIngredients(request));
+        Map<StockBatch, Integer> deductedQuantities = new LinkedHashMap<>();
         Instant now = Instant.now();
 
         for (Map.Entry<Long, Long> entry : requiredIngredients.entrySet()) {
@@ -103,6 +101,7 @@ public class CreateOrderService {
                 int quantityFromBatch = (int) Math.min(remainingToDeduct, batch.getRemainingQuantity());
                 batch.setRemainingQuantity(batch.getRemainingQuantity() - quantityFromBatch);
                 remainingToDeduct -= quantityFromBatch;
+                deductedQuantities.put(batch, quantityFromBatch);
 
                 if (remainingToDeduct == 0) {
                     break;
@@ -114,17 +113,24 @@ public class CreateOrderService {
                         + ". Не хватает " + remainingToDeduct);
             }
         }
+
+        return deductedQuantities;
     }
+
     @Transactional
     public Long createOrder(CreateOrderRequest request) {
-        deductIngredients(request);
-
+        Map<StockBatch, Integer> deductedQuantities = deductIngredients(request);
         RestaurantOrder savedOrder = restaurantOrderRepository.save(new RestaurantOrder(Instant.now()));
 
         for (OrderItemRequest item : request.items()) {
             Dish dish = dishRepository.getReferenceById(item.dishId());
-            OrderItem orderItem = new OrderItem(savedOrder, dish, item.portions());
-            orderItemRepository.save(orderItem);
+            orderItemRepository.save(new OrderItem(savedOrder, dish, item.portions()));
+        }
+
+        for (Map.Entry<StockBatch, Integer> deduction : deductedQuantities.entrySet()) {
+            stockDeductionRepository.save(new StockDeduction(
+                    savedOrder, deduction.getKey(), deduction.getValue()
+            ));
         }
 
         return savedOrder.getId();
